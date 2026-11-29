@@ -1,10 +1,16 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/security/session";
 import { PublicEntryView } from "@/components/public/public-entry-view";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ pwa?: string }>;
+}) {
+  const params = await searchParams;
   const now = new Date();
   const weekdayName = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Sao_Paulo",
@@ -27,8 +33,16 @@ export default async function HomePage() {
     prisma.availabilityRule.findUnique({ where: { dayOfWeek } }),
   ]);
 
-  const clientUser =
-    user && user.role === "CLIENT" ? { name: user.name } : null;
+  const isAdminUser = Boolean(
+    user && (user.role === "OWNER" || user.role === "STAFF")
+  );
+  if (params.pwa === "1" && user) {
+    redirect(isAdminUser ? "/admin" : "/minha-conta");
+  }
+
+  const signedInUser = user
+    ? { name: user.name, isAdmin: isAdminUser }
+    : null;
   const igHandle = settings?.instagramHandle || "@zanima_tattoo";
   const igSlug = igHandle.replace(/^@/, "");
   const waRaw = settings?.whatsappNumber || "";
@@ -49,7 +63,7 @@ export default async function HomePage() {
       waClean={waClean}
       isOpenToday={isOpenToday}
       todayHours={todayHours}
-      user={clientUser}
+      user={signedInUser}
     />
   );
 }

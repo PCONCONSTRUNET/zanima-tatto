@@ -286,8 +286,7 @@ export function AdminShell({
   const handleLogout = async () => {
     setLoggingOut(true);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    router.push("/MIMDAMIN");
-    router.refresh();
+    window.location.assign("/MIMDAMIN");
   };
 
   const mobileDockItems: DockNavItem[] = [

@@ -101,8 +101,7 @@ export function ClientShell({
   const handleLogout = async () => {
     setLoggingOut(true);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    router.push("/entrar");
-    router.refresh();
+    window.location.assign("/entrar");
   };
 
   return (

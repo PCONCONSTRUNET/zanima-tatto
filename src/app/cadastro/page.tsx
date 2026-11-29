@@ -1,12 +1,20 @@
-"use client";
-
 import React from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { getCurrentUser } from "@/lib/security/session";
 import { BrandLogo, PconSignature } from "@/components/brand-mark";
 import { SignupForm } from "@/components/public/public-sheet-content";
 
-export default function CadastroPage() {
+export const dynamic = "force-dynamic";
+
+export default async function CadastroPage() {
+  const user = await getCurrentUser().catch(() => null);
+  if (user) {
+    const isAdmin = user.role === "OWNER" || user.role === "STAFF";
+    redirect(isAdmin ? "/admin" : "/minha-conta");
+  }
+
   return (
     <div className="min-h-screen flex flex-col justify-between bg-[var(--bg-canvas)] px-4 py-4">
       <div className="max-w-sm w-full mx-auto">

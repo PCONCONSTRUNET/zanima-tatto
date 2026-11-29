@@ -73,7 +73,7 @@ export function assertFinancialContextAccess(
 
 export async function requireAdminPage(): Promise<SafeSessionUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/entrar?next=/admin");
+  if (!user) redirect("/MIMDAMIN?next=/admin");
   if (user.role !== "OWNER" && user.role !== "STAFF") {
     redirect("/minha-conta");
   }

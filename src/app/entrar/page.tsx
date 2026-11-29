@@ -1,19 +1,35 @@
-"use client";
-
-import React, { Suspense } from "react";
+import React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { getCurrentUser } from "@/lib/security/session";
 import { BrandLogo, PconSignature } from "@/components/brand-mark";
 import { LoginForm } from "@/components/public/public-sheet-content";
 
-function LoginFormWithSearch() {
-  const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "";
-  return <LoginForm nextUrl={nextUrl} />;
-}
+export const dynamic = "force-dynamic";
 
-export default function EntrarPage() {
+export default async function EntrarPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const params = await searchParams;
+  const rawNext = params.next || "";
+  const user = await getCurrentUser().catch(() => null);
+
+  if (user) {
+    const isAdmin = user.role === "OWNER" || user.role === "STAFF";
+    const safeNext =
+      rawNext.startsWith("/") &&
+      !rawNext.startsWith("//") &&
+      (isAdmin || !rawNext.startsWith("/admin"))
+        ? rawNext
+        : isAdmin
+          ? "/admin"
+          : "/minha-conta";
+    redirect(safeNext);
+  }
+
   return (
     <div className="min-h-screen flex flex-col justify-between bg-[var(--bg-canvas)] px-4 py-5">
       <div className="max-w-sm w-full mx-auto">
@@ -39,9 +55,7 @@ export default function EntrarPage() {
           </p>
         </div>
 
-        <Suspense fallback={<div className="text-xs text-[var(--text-secondary)]">Carregando...</div>}>
-          <LoginFormWithSearch />
-        </Suspense>
+        <LoginForm nextUrl={rawNext} />
       </div>
 
       <div className="text-center">

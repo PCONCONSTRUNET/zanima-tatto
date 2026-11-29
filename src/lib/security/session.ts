@@ -7,7 +7,8 @@ import { generateOpaqueToken, sha256Hex } from "@/lib/security/password";
 import type { ThemePreference, UserRole } from "@prisma/client";
 
 export const SESSION_COOKIE_NAME = "zanima_session";
-const SESSION_TTL_DAYS = 14;
+export const SESSION_TTL_DAYS = 90;
+export const SESSION_TTL_SECONDS = SESSION_TTL_DAYS * 24 * 60 * 60;
 
 function getSessionSecret(): string {
   const secret = process.env.AUTH_SESSION_SECRET;
@@ -98,6 +99,7 @@ export async function createAuthSession(userId: string): Promise<void> {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
+    maxAge: SESSION_TTL_SECONDS,
     expires: expiresAt,
   });
 }
@@ -125,10 +127,10 @@ export const getCurrentUser = cache(
     const rawToken = verifySignedToken(cookieVal);
     if (!rawToken) return null;
 
-    let session = null;
-    try {
-      session = await prisma.authSession.findUnique({
-        where: { tokenHash: sha256Hex(rawToken) },
+    const tokenHash = sha256Hex(rawToken);
+    const findSession = () =>
+      prisma.authSession.findUnique({
+        where: { tokenHash },
         select: {
           expiresAt: true,
           user: {
@@ -148,12 +150,34 @@ export const getCurrentUser = cache(
           },
         },
       });
+
+    let session = null;
+    try {
+      session = await findSession();
     } catch {
-      return null;
+      // Retry breve para evitar perda de sessão por oscilações pontuais no pooler
+      await new Promise((r) => setTimeout(r, 120));
+      try {
+        session = await findSession();
+      } catch {
+        return null;
+      }
     }
 
     if (!session || session.expiresAt < new Date() || !session.user.active) {
       return null;
+    }
+
+    // Renovação deslizante no banco se restarem menos de 60 dias
+    const remainingMs = session.expiresAt.getTime() - Date.now();
+    if (remainingMs < 60 * 24 * 60 * 60 * 1000) {
+      const nextExpiry = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
+      prisma.authSession
+        .update({
+          where: { tokenHash },
+          data: { expiresAt: nextExpiry },
+        })
+        .catch(() => {});
     }
 
     const perms =

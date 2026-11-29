@@ -62,8 +62,7 @@ export function SignupForm({
         sessionStorage.setItem("zanima-prompt-push", "1");
       } catch {}
       onSuccess?.();
-      router.push(data.redirectTo || "/minha-conta");
-      router.refresh();
+      window.location.assign(data.redirectTo || "/minha-conta");
     } catch {
       setError("Falha de conexão ao criar conta.");
       setLoading(false);
@@ -210,8 +209,7 @@ export function LoginForm({
         sessionStorage.setItem("zanima-prompt-push", "1");
       } catch {}
       onSuccess?.();
-      router.push(data.redirectTo || "/");
-      router.refresh();
+      window.location.assign(data.redirectTo || "/");
     } catch {
       setError("Falha de conexão ao autenticar.");
       setLoading(false);

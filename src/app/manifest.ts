@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "ZANIMA",
     description:
       "Plataforma exclusiva do estúdio ZANIMA TATTOO — Fine Line, Floral e Minimalista.",
-    start_url: "/",
+    start_url: "/?pwa=1",
     scope: "/",
     display: "standalone",
     orientation: "portrait",

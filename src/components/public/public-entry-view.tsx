@@ -26,7 +26,7 @@ interface PublicEntryProps {
   waClean: string;
   isOpenToday: boolean;
   todayHours: string;
-  user: { name: string } | null;
+  user: { name: string; isAdmin?: boolean } | null;
 }
 
 export function PublicEntryView({
@@ -51,8 +51,7 @@ export function PublicEntryView({
   const handleLogoutSwitch = async () => {
     setLoggingOut(true);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    setLoggingOut(false);
-    router.refresh();
+    window.location.assign("/");
   };
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const dragStartY = useRef<number | null>(null);
@@ -230,10 +229,12 @@ export function PublicEntryView({
           {user ? (
             <div className="w-full space-y-2.5 pt-1">
               <Link
-                href="/minha-conta"
+                href={user.isAdmin ? "/admin" : "/minha-conta"}
                 className="w-full h-12 px-6 inline-flex items-center justify-center gap-2 rounded-full bg-[var(--action-primary)] text-[var(--action-primary-fg)] text-sm font-semibold hover:bg-[var(--action-primary-hover)] transition-all active:scale-[0.98]"
               >
-                <span>Acessar Minha Conta</span>
+                <span>
+                  {user.isAdmin ? "Acessar Painel Admin" : "Acessar Minha Conta"}
+                </span>
                 <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
               </Link>
               <button
