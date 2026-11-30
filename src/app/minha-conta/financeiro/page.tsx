@@ -1,6 +1,11 @@
 import { Clock, Download, Wallet } from "lucide-react";
 import { requireClientPage } from "@/lib/security/rbac";
-import { formatBRL, formatDateBR, formatSequentialCode } from "@/lib/format";
+import {
+  formatBRL,
+  formatDateBR,
+  formatSequentialCode,
+  toNumber,
+} from "@/lib/format";
 import { getClientFinancialOverview } from "@/lib/client-payments";
 import {
   PAYMENT_METHOD_LABELS,
@@ -10,6 +15,7 @@ import { EmptyState, StatusBadge } from "@/components/ui/primitives";
 import { PaymentMethodIcon } from "@/components/ui/payment-method-icon";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { STUDIO_OWNER_WHATSAPP } from "@/lib/pix";
+import { ClientPayButton } from "@/components/client/client-pay-button";
 
 export const dynamic = "force-dynamic";
 
@@ -124,17 +130,25 @@ export default async function ClientFinanceiroPage() {
                         </span>
                       </p>
                     </div>
-                    {p.method === "PIX" ? (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#25D366]/15 border border-[#25D366]/35 text-[var(--status-success)] text-[11px] font-semibold hover:bg-[#25D366]/25 transition-colors"
-                      >
-                        <WhatsAppIcon size={13} />
-                        Enviar comprovante
-                      </a>
-                    ) : null}
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <ClientPayButton
+                        paymentId={p.id}
+                        title={title}
+                        amount={toNumber(p.amount)}
+                        label="Pagar Online (Pix / Cartão)"
+                      />
+                      {p.method === "PIX" ? (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#25D366]/15 border border-[#25D366]/35 text-[var(--status-success)] text-[11px] font-semibold hover:bg-[#25D366]/25 transition-colors"
+                        >
+                          <WhatsAppIcon size={13} />
+                          Enviar comprovante
+                        </a>
+                      ) : null}
+                    </div>
                   </div>
                   <div className="text-right shrink-0 space-y-1">
                     <p className="text-sm font-semibold tabular-nums">

@@ -1,10 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Save, ShieldCheck, UserPlus } from "lucide-react";
+import {
+  CreditCard,
+  Save,
+  ShieldCheck,
+  UserPlus,
+  Zap,
+  CheckCircle2,
+  AlertCircle,
+  ExternalLink,
+  Unlink,
+  RefreshCw,
+} from "lucide-react";
 import { formatDateTimeBR } from "@/lib/format";
 import { PAYMENT_METHOD_LABELS } from "@/lib/domain-labels";
+import type { MercadoPagoGatewayView } from "@/lib/mercadopago";
 import {
   Button,
   CurrencyInput,
@@ -24,6 +36,7 @@ export function SettingsClient({
   auditLogs,
   clients,
   studioAccounts,
+  mercadoPagoGateway,
 }: {
   isOwner: boolean;
   settings: {
@@ -65,12 +78,94 @@ export function SettingsClient({
   }>;
   clients: Array<{ id: string; fullName: string }>;
   studioAccounts: Array<{ id: string; name: string }>;
+  mercadoPagoGateway?: MercadoPagoGatewayView | null;
 }) {
   const router = useRouter();
   const [form, setForm] = useState(settings);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Mercado Pago Gateway state
+  const [mpGateway, setMpGateway] = useState<MercadoPagoGatewayView | null>(
+    mercadoPagoGateway || null
+  );
+  const [mpSaving, setMpSaving] = useState(false);
+  const [mpMsg, setMpMsg] = useState<string | null>(null);
+  const [mpError, setMpError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const mpParam = params.get("mp");
+    const accountParam = params.get("account");
+    const errParam = params.get("error");
+
+    if (mpParam === "connected") {
+      setMpMsg(
+        accountParam
+          ? `Conta "${accountParam}" conectada com sucesso ao Mercado Pago!`
+          : "Conta do Mercado Pago conectada com sucesso!"
+      );
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, "", cleanUrl);
+    } else if (errParam) {
+      setMpError(decodeURIComponent(errParam));
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, "", cleanUrl);
+    }
+  }, []);
+
+  const handleUpdateMp = async (patch: Partial<MercadoPagoGatewayView>) => {
+    setMpSaving(true);
+    setMpError(null);
+    setMpMsg(null);
+    try {
+      const res = await fetch("/api/admin/integrations/mercadopago", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Erro ao atualizar preferências.");
+      }
+      setMpGateway(data.gateway);
+      setMpMsg("Preferências do Mercado Pago atualizadas.");
+    } catch (err: unknown) {
+      setMpError(err instanceof Error ? err.message : "Erro ao atualizar.");
+    } finally {
+      setMpSaving(false);
+    }
+  };
+
+  const handleDisconnectMp = async () => {
+    if (
+      !window.confirm(
+        "Deseja realmente desconectar a conta do Mercado Pago? As cobranças automáticas serão suspensas até reconectar."
+      )
+    ) {
+      return;
+    }
+    setMpSaving(true);
+    setMpError(null);
+    setMpMsg(null);
+    try {
+      const res = await fetch("/api/admin/integrations/mercadopago", {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Erro ao desconectar conta.");
+      }
+      setMpGateway(data.gateway);
+      setMpMsg("Conta do Mercado Pago desconectada com sucesso.");
+    } catch (err: unknown) {
+      setMpError(err instanceof Error ? err.message : "Erro ao desconectar.");
+    } finally {
+      setMpSaving(false);
+    }
+  };
 
   // Novo membro de equipe (futuro)
   const [staffName, setStaffName] = useState("");
@@ -323,14 +418,232 @@ export function SettingsClient({
 
         {/* Gateways & Pagamento Rápido */}
         <div className="lg:col-span-5 space-y-5">
+          {/* Mercado Pago - Conexão 1-Clique */}
+          <section className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] p-5 space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <h2 className="font-display text-sm font-semibold flex items-center gap-2">
+                    <Zap className="h-4 w-4 text-[#009ee3]" strokeWidth={2} />
+                    Mercado Pago (Gateway Automático)
+                  </h2>
+                  {mpGateway?.connected ? (
+                    <StatusBadge
+                      label={
+                        mpGateway.isEnabled
+                          ? "Conectado e Ativo"
+                          : "Conectado (Pausado)"
+                      }
+                      tone={mpGateway.isEnabled ? "success" : "neutral"}
+                    />
+                  ) : (
+                    <StatusBadge label="Não conectado" tone="warning" />
+                  )}
+                </div>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  Recebimento automático com baixa instantânea via Pix e Cartão de Crédito. Sem digitação manual de credenciais!
+                </p>
+              </div>
+            </div>
+
+            {mpMsg ? (
+              <div className="p-3 rounded-[6px] bg-[var(--status-success-bg)] text-[var(--status-success)] text-xs flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{mpMsg}</span>
+              </div>
+            ) : null}
+
+            {mpError ? (
+              <div className="p-3 rounded-[6px] bg-[var(--status-danger-bg)] text-[var(--status-danger)] text-xs flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{mpError}</span>
+              </div>
+            ) : null}
+
+            {mpGateway?.connected ? (
+              <div className="space-y-4 pt-1 border-t border-[var(--border-subtle)]">
+                {/* Dados da Conta Conectada */}
+                <div className="p-3.5 rounded-[6px] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[var(--text-secondary)] font-medium">Conta Vinculada:</span>
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {mpGateway.accountName || "Conta Mercado Pago"}
+                    </span>
+                  </div>
+                  {mpGateway.accountEmail && (
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-[var(--text-secondary)]">E-mail MP:</span>
+                      <span className="font-mono text-[11px] text-[var(--text-primary)]">
+                        {mpGateway.accountEmail}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[var(--text-secondary)]">Modo de Autenticação:</span>
+                    <span className="text-[11px] uppercase tracking-wider font-mono text-[var(--accent-primary)]">
+                      {mpGateway.mode === "OAUTH"
+                        ? "OAuth 1-Clique Oficial"
+                        : "Token de Servidor"}
+                    </span>
+                  </div>
+                  {mpGateway.connectedAt && (
+                    <div className="flex items-center justify-between text-[11px] text-[var(--text-tertiary)]">
+                      <span>Conectado em:</span>
+                      <span>{formatDateTimeBR(mpGateway.connectedAt)}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Preferências de cobrança */}
+                <div className="space-y-2.5 pt-1">
+                  <label className="flex items-center justify-between p-2.5 rounded-[6px] bg-[var(--bg-subtle)] cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors">
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        Habilitar cobranças ativas
+                      </p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        Exibe o gateway nas opções de pagamento do portal do cliente.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={mpGateway.isEnabled}
+                      disabled={mpSaving}
+                      onChange={(e) =>
+                        handleUpdateMp({ isEnabled: e.target.checked })
+                      }
+                      className="h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between p-2.5 rounded-[6px] bg-[var(--bg-subtle)] cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors">
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        Pix Automático (QR Code + Copia e Cola)
+                      </p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        Baixa automática e confirmação do agendamento no mesmo segundo.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={mpGateway.acceptPix}
+                      disabled={mpSaving}
+                      onChange={(e) =>
+                        handleUpdateMp({ acceptPix: e.target.checked })
+                      }
+                      className="h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between p-2.5 rounded-[6px] bg-[var(--bg-subtle)] cursor-pointer hover:bg-[var(--bg-elevated)] transition-colors">
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--text-primary)]">
+                        Cartão de Crédito (Checkout Oficial MP)
+                      </p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        Permite ao cliente parcelar a sessão com link seguro oficial.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={mpGateway.acceptCard}
+                      disabled={mpSaving}
+                      onChange={(e) =>
+                        handleUpdateMp({ acceptCard: e.target.checked })
+                      }
+                      className="h-4 w-4 accent-[var(--accent-primary)] rounded cursor-pointer"
+                    />
+                  </label>
+
+                  <Field label="Destino dos pagamentos no financeiro do estúdio">
+                    <Select
+                      value={mpGateway.defaultAccountId || ""}
+                      disabled={mpSaving}
+                      onChange={(e) =>
+                        handleUpdateMp({
+                          defaultAccountId: e.target.value ? e.target.value : null,
+                        })
+                      }
+                    >
+                      <option value="">(Automático / Primeira conta do estúdio)</option>
+                      {studioAccounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <p className="text-[10px] text-[var(--text-tertiary)] mt-1">
+                      Ao receber via Mercado Pago, o saldo desta conta será creditado automaticamente.
+                    </p>
+                  </Field>
+                </div>
+
+                <div className="pt-2 flex items-center justify-between border-t border-[var(--border-subtle)]">
+                  <a
+                    href="/api/admin/integrations/mercadopago/connect"
+                    className="text-xs text-[var(--accent-primary)] hover:underline flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Reconectar conta
+                  </a>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    disabled={mpSaving}
+                    onClick={handleDisconnectMp}
+                    className="gap-1.5"
+                  >
+                    <Unlink className="h-3.5 w-3.5" />
+                    Desconectar
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4 pt-1 border-t border-[var(--border-subtle)]">
+                <div className="p-4 rounded-[8px] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-3">
+                  <p className="text-xs text-[var(--text-primary)] leading-relaxed">
+                    Para a Letícia receber pagamentos automáticos, basta clicar no botão abaixo.
+                    O Mercado Pago abrirá uma janela segura para confirmar a autorização e retornará com o estúdio conectado!
+                  </p>
+
+                  {mpGateway?.oauthAppReady ? (
+                    <div>
+                      <a
+                        href="/api/admin/integrations/mercadopago/connect"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[6px] bg-[#009ee3] hover:bg-[#0089c7] text-white font-medium text-xs shadow-sm transition-all active:scale-[0.98]"
+                      >
+                        <Zap className="h-4 w-4" />
+                        Conectar com Mercado Pago
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-[6px] bg-[var(--status-warning-bg)] text-[var(--status-warning)] text-xs space-y-2">
+                      <p className="font-semibold flex items-center gap-1.5">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        Configuração do App OAuth na Vercel
+                      </p>
+                      <p className="text-[11px] leading-relaxed">
+                        Para liberar o botão de conexão de 1-clique, adicione as variáveis <code>MERCADOPAGO_CLIENT_ID</code> e <code>MERCADOPAGO_CLIENT_SECRET</code> no painel da Vercel.
+                      </p>
+                      <div className="pt-1 text-[10px] space-y-1 font-mono text-[var(--text-secondary)]">
+                        <div>Redirect URI: {mpGateway?.callbackUrl || "https://zanimatatto.vercel.app/api/admin/integrations/mercadopago/callback"}</div>
+                        <div>Webhook URL: {mpGateway?.webhookUrl || "https://zanimatatto.vercel.app/api/payments/webhook/mercado-pago"}</div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
           <section className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] p-5 space-y-3">
             <h2 className="font-display text-sm font-semibold flex items-center gap-2">
               <CreditCard className="h-4 w-4" strokeWidth={1.5} />
-              Gateways de Pagamento (Estrutura Plugável)
+              Outros Gateways e Webhooks
             </h2>
-            <p className="text-[11px] text-[var(--text-secondary)]">
-              Webhooks autenticados por assinatura HMAC e idempotência ativa no servidor.
-            </p>
             <div className="space-y-2">
               {gateways.map((g) => (
                 <div
@@ -340,8 +653,24 @@ export function SettingsClient({
                   <div className="flex items-center justify-between">
                     <span className="font-semibold">{g.name}</span>
                     <StatusBadge
-                      label={g.configured ? "Ativo" : "Aguardando credenciais"}
-                      tone={g.configured ? "success" : "warning"}
+                      label={
+                        g.name === "Mercado Pago"
+                          ? mpGateway?.connected
+                            ? "Ativo"
+                            : "Desconectado"
+                          : g.configured
+                            ? "Ativo"
+                            : "Aguardando credenciais"
+                      }
+                      tone={
+                        g.name === "Mercado Pago"
+                          ? mpGateway?.connected
+                            ? "success"
+                            : "neutral"
+                          : g.configured
+                            ? "success"
+                            : "warning"
+                      }
                     />
                   </div>
                   <p className="text-[11px] text-[var(--text-secondary)]">

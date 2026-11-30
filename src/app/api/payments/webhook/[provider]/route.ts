@@ -3,23 +3,90 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { getClientIpAndAgent } from "@/lib/security/session";
-import { toNumber } from "@/lib/format";
 import type { GatewayProvider, Prisma } from "@prisma/client";
+import {
+  confirmMercadoPagoLocalPayment,
+  fetchMercadoPagoPayment,
+  getActiveMercadoPagoRuntime,
+} from "@/lib/mercadopago";
 
-function verifyHmacSignature(
+function verifyMercadoPagoSignature(
   rawBody: string,
-  providedSignature: string | null,
-  secret: string | undefined
+  xSignature: string | null,
+  secret: string
 ): boolean {
-  if (!secret || !providedSignature) return false;
+  if (!xSignature || !secret) return false;
+  const parts = Object.fromEntries(
+    xSignature.split(",").map((kv) => {
+      const [k, ...v] = kv.split("=");
+      return [k.trim(), v.join("=").trim()];
+    })
+  );
+
+  const v1 = parts.v1;
+  const ts = parts.ts;
+  if (!v1) {
+    const expected = crypto
+      .createHmac("sha256", secret)
+      .update(rawBody)
+      .digest("hex");
+    const a = Buffer.from(xSignature.replace(/^sha256=/i, ""));
+    const b = Buffer.from(expected);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+
+  const manifest = ts ? `ts=${ts};${rawBody}` : rawBody;
   const expected = crypto
     .createHmac("sha256", secret)
-    .update(rawBody)
+    .update(manifest)
     .digest("hex");
-  const a = Buffer.from(providedSignature.replace(/^sha256=/i, ""));
+  const a = Buffer.from(v1);
   const b = Buffer.from(expected);
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function handleMercadoPagoEvent(
+  payload: Record<string, unknown>,
+  queryId?: string | null
+) {
+  const dataObj =
+    payload.data && typeof payload.data === "object"
+      ? (payload.data as Record<string, unknown>)
+      : null;
+
+  const paymentId =
+    queryId ||
+    (dataObj?.id ? String(dataObj.id) : null) ||
+    (payload.id ? String(payload.id) : null);
+
+  const directExternalRef = payload.external_reference
+    ? String(payload.external_reference)
+    : null;
+  const directStatus = String(payload.status || "").toLowerCase();
+
+  // 1. Se já veio aprovado diretamente com external_reference
+  if (directExternalRef && directStatus === "approved") {
+    await confirmMercadoPagoLocalPayment(directExternalRef);
+    return;
+  }
+
+  // 2. Se temos o paymentId, consulta diretamente na API do Mercado Pago
+  if (paymentId) {
+    const runtime = await getActiveMercadoPagoRuntime().catch(() => null);
+    if (runtime?.accessToken) {
+      const mpPayment = await fetchMercadoPagoPayment(
+        paymentId,
+        runtime.accessToken
+      ).catch(() => null);
+      if (
+        mpPayment &&
+        mpPayment.status === "approved" &&
+        mpPayment.externalReference
+      ) {
+        await confirmMercadoPagoLocalPayment(mpPayment.externalReference);
+      }
+    }
+  }
 }
 
 export async function POST(
@@ -27,7 +94,7 @@ export async function POST(
   context: { params: Promise<{ provider: string }> }
 ) {
   const { ipAddress } = await getClientIpAndAgent();
-  const limit = checkRateLimit(`webhook:${ipAddress}`, 60, 60_000);
+  const limit = checkRateLimit(`webhook:${ipAddress}`, 120, 60_000);
   if (!limit.allowed) {
     return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
   }
@@ -42,44 +109,37 @@ export async function POST(
     return NextResponse.json({ error: "Gateway desconhecido" }, { status: 404 });
   }
 
+  const rawBody = await request.text().catch(() => "");
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = rawBody ? JSON.parse(rawBody) : {};
+  } catch {
+    payload = {};
+  }
+
   const secret =
     gateway === "MERCADO_PAGO"
       ? process.env.MERCADOPAGO_WEBHOOK_SECRET
       : process.env.EFI_WEBHOOK_SECRET;
 
-  if (!secret) {
-    return NextResponse.json(
-      { error: "Gateway não configurado neste ambiente." },
-      { status: 503 }
-    );
-  }
-
-  const rawBody = await request.text();
   const signature =
     request.headers.get("x-signature") ||
     request.headers.get("x-webhook-signature");
 
-  const signatureValid = verifyHmacSignature(rawBody, signature, secret);
-  if (!signatureValid) {
-    return NextResponse.json({ error: "Assinatura inválida." }, { status: 401 });
-  }
-
-  let payload: Record<string, unknown> = {};
-  try {
-    payload = JSON.parse(rawBody);
-  } catch {
-    return NextResponse.json({ error: "Payload inválido." }, { status: 400 });
+  if (secret) {
+    const valid = verifyMercadoPagoSignature(rawBody, signature, secret);
+    if (!valid) {
+      return NextResponse.json({ error: "Assinatura inválida." }, { status: 401 });
+    }
   }
 
   const eventId = String(
-    payload.id || payload.eventId || crypto.createHash("sha256").update(rawBody).digest("hex")
+    payload.id ||
+      payload.eventId ||
+      crypto.createHash("sha256").update(rawBody || Date.now().toString()).digest("hex")
   );
   const eventType = String(payload.type || payload.action || "payment.update");
-  const externalRef = payload.external_reference
-    ? String(payload.external_reference)
-    : null;
 
-  // Idempotência de webhook
   const alreadyProcessed = await prisma.paymentWebhookEvent.findUnique({
     where: { eventId },
   });
@@ -87,47 +147,42 @@ export async function POST(
     return NextResponse.json({ ok: true, deduplicated: true });
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.paymentWebhookEvent.create({
+  await prisma.paymentWebhookEvent
+    .create({
       data: {
         provider: gateway,
         eventId,
         eventType,
         payloadJson: payload as Prisma.InputJsonValue,
-        signatureValid: true,
+        signatureValid: Boolean(secret ? true : false),
         processedAt: new Date(),
       },
-    });
+    })
+    .catch(() => {});
 
-    if (externalRef && String(payload.status).toLowerCase() === "approved") {
-      const payment = await tx.payment.findFirst({
-        where: { externalReference: externalRef, status: "PENDING" },
-        include: { financialTransaction: true },
-      });
+  if (gateway === "MERCADO_PAGO") {
+    await handleMercadoPagoEvent(payload);
+  }
 
-      if (payment) {
-        await tx.payment.update({
-          where: { id: payment.id },
-          data: { status: "CONFIRMED", confirmedAt: new Date() },
-        });
+  return NextResponse.json({ ok: true });
+}
 
-        if (payment.financialTransaction) {
-          await tx.financialTransaction.update({
-            where: { id: payment.financialTransaction.id },
-            data: { status: "RECEIVED", paidAt: new Date() },
-          });
-          if (payment.financialTransaction.accountId) {
-            await tx.financialAccount.update({
-              where: { id: payment.financialTransaction.accountId },
-              data: {
-                currentBalance: { increment: toNumber(payment.amount) },
-              },
-            });
-          }
-        }
-      }
-    }
-  });
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ provider: string }> }
+) {
+  const { provider } = await context.params;
+  if (provider !== "mercado-pago") {
+    return NextResponse.json({ ok: true });
+  }
+
+  const url = new URL(request.url);
+  const topic = url.searchParams.get("topic");
+  const id = url.searchParams.get("id");
+
+  if (topic === "payment" && id) {
+    await handleMercadoPagoEvent({}, id);
+  }
 
   return NextResponse.json({ ok: true });
 }

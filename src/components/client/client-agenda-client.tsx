@@ -33,6 +33,7 @@ import {
 import { PaymentMethodIcon } from "@/components/ui/payment-method-icon";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { STUDIO_OWNER_WHATSAPP } from "@/lib/pix";
+import { ClientPayButton } from "@/components/client/client-pay-button";
 
 type ClientAppt = {
   id: string;
@@ -462,6 +463,23 @@ export function ClientAgendaClient({
             ) : null}
 
             <div className="space-y-2 pt-1">
+              {(selectedAppt.status === "AWAITING_DEPOSIT" ||
+                selectedAppt.latestPayment?.status === "PENDING") && (
+                <ClientPayButton
+                  appointmentId={selectedAppt.id}
+                  title={`Sinal - ${
+                    selectedAppt.serviceName || selectedAppt.title
+                  }`}
+                  amount={
+                    selectedAppt.latestPayment?.amount ||
+                    selectedAppt.depositRequired ||
+                    0
+                  }
+                  label="Pagar Sinal Online (Mercado Pago Pix / Cartão)"
+                  className="w-full h-11 px-4 rounded-full bg-[#009ee3] hover:bg-[#0089c7] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-sm cursor-pointer"
+                />
+              )}
+
               {selectedAppt.latestPayment?.method === "PIX" &&
               selectedAppt.latestPayment.status === "PENDING" ? (
                 <a
