@@ -10,6 +10,9 @@ const MP_AUTH_URL = "https://auth.mercadopago.com/authorization";
 
 export interface StoredMercadoPagoSummary {
   mode?: "OAUTH";
+  appClientId?: string;
+  appClientSecretEnc?: string;
+  appWebhookSecretEnc?: string;
   accessTokenEnc?: string;
   refreshTokenEnc?: string;
   tokenExpiresAt?: string;
@@ -86,11 +89,41 @@ export function resolveAppBaseUrl(): string {
   return raw.replace(/\/+$/, "");
 }
 
-export function isMercadoPagoOAuthAppReady(): boolean {
-  return Boolean(
-    process.env.MERCADOPAGO_CLIENT_ID?.trim() &&
-      process.env.MERCADOPAGO_CLIENT_SECRET?.trim()
-  );
+export async function getMercadoPagoAppCredentials(): Promise<{
+  clientId: string | null;
+  clientSecret: string | null;
+  webhookSecret: string | null;
+}> {
+  const envClientId = process.env.MERCADOPAGO_CLIENT_ID?.trim() || null;
+  const envClientSecret = process.env.MERCADOPAGO_CLIENT_SECRET?.trim() || null;
+  const envWebhookSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim() || null;
+
+  if (envClientId && envClientSecret) {
+    return {
+      clientId: envClientId,
+      clientSecret: envClientSecret,
+      webhookSecret: envWebhookSecret,
+    };
+  }
+
+  const row = await prisma.notificationChannelConfig
+    .findUnique({ where: { provider: "MERCADO_PAGO" } })
+    .catch(() => null);
+  const summary = readSummary(row?.configSummaryJson);
+  const dbClientId = summary.appClientId || null;
+  const dbClientSecret = decryptSecret(summary.appClientSecretEnc);
+  const dbWebhookSecret = decryptSecret(summary.appWebhookSecretEnc);
+
+  return {
+    clientId: envClientId || dbClientId,
+    clientSecret: envClientSecret || dbClientSecret,
+    webhookSecret: envWebhookSecret || dbWebhookSecret,
+  };
+}
+
+export async function isMercadoPagoOAuthAppReady(): Promise<boolean> {
+  const { clientId, clientSecret } = await getMercadoPagoAppCredentials();
+  return Boolean(clientId && clientSecret);
 }
 
 export function getMercadoPagoUrls() {
@@ -134,11 +167,11 @@ export function verifyMercadoPagoOAuthState(
   return { userId };
 }
 
-export function buildMercadoPagoAuthorizeUrl(state: string): string {
-  const clientId = process.env.MERCADOPAGO_CLIENT_ID?.trim() || "";
+export async function buildMercadoPagoAuthorizeUrl(state: string): Promise<string> {
+  const { clientId } = await getMercadoPagoAppCredentials();
   const { callbackUrl } = getMercadoPagoUrls();
   const params = new URLSearchParams({
-    client_id: clientId,
+    client_id: clientId || "",
     response_type: "code",
     platform_id: "mp",
     state,
@@ -162,6 +195,7 @@ export async function getMercadoPagoGatewayView(): Promise<MercadoPagoGatewayVie
   const hasOAuthToken = Boolean(decryptSecret(summary.accessTokenEnc));
   const hasEnvToken = Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN?.trim());
   const { callbackUrl, webhookUrl } = getMercadoPagoUrls();
+  const appCreds = await getMercadoPagoAppCredentials();
 
   const connected = hasOAuthToken || hasEnvToken;
   const mode: MercadoPagoGatewayView["mode"] = hasOAuthToken
@@ -171,7 +205,7 @@ export async function getMercadoPagoGatewayView(): Promise<MercadoPagoGatewayVie
       : "DISCONNECTED";
 
   return {
-    oauthAppReady: isMercadoPagoOAuthAppReady(),
+    oauthAppReady: Boolean(appCreds.clientId && appCreds.clientSecret),
     connected,
     isEnabled: row ? row.isEnabled && connected : hasEnvToken,
     mode,
@@ -189,8 +223,7 @@ export async function getMercadoPagoGatewayView(): Promise<MercadoPagoGatewayVie
 }
 
 export async function exchangeMercadoPagoCode(code: string) {
-  const clientId = process.env.MERCADOPAGO_CLIENT_ID?.trim();
-  const clientSecret = process.env.MERCADOPAGO_CLIENT_SECRET?.trim();
+  const { clientId, clientSecret } = await getMercadoPagoAppCredentials();
   if (!clientId || !clientSecret) {
     throw new Error("Aplicação OAuth do Mercado Pago não configurada.");
   }
@@ -266,8 +299,7 @@ async function refreshOAuthTokenIfNeeded(
     return currentAccess;
   }
 
-  const clientId = process.env.MERCADOPAGO_CLIENT_ID?.trim();
-  const clientSecret = process.env.MERCADOPAGO_CLIENT_SECRET?.trim();
+  const { clientId, clientSecret } = await getMercadoPagoAppCredentials();
   if (!refreshToken || !clientId || !clientSecret) {
     return currentAccess;
   }
@@ -690,4 +722,39 @@ export async function updateMercadoPagoPreferences(params: {
     },
   });
 }
+
+export async function saveMercadoPagoAppConfig(params: {
+  clientId: string;
+  clientSecret: string;
+  webhookSecret?: string;
+}) {
+  const existing = await prisma.notificationChannelConfig
+    .findUnique({ where: { provider: "MERCADO_PAGO" } })
+    .catch(() => null);
+
+  const existingSummary = readSummary(existing?.configSummaryJson);
+
+  const summary: StoredMercadoPagoSummary = {
+    ...existingSummary,
+    appClientId: params.clientId.trim(),
+    appClientSecretEnc: encryptSecret(params.clientSecret.trim()),
+    appWebhookSecretEnc: params.webhookSecret
+      ? encryptSecret(params.webhookSecret.trim())
+      : existingSummary.appWebhookSecretEnc,
+  };
+
+  await prisma.notificationChannelConfig.upsert({
+    where: { provider: "MERCADO_PAGO" },
+    create: {
+      provider: "MERCADO_PAGO",
+      isEnabled: true,
+      isConfigured: true,
+      configSummaryJson: summary as Prisma.InputJsonValue,
+    },
+    update: {
+      configSummaryJson: summary as Prisma.InputJsonValue,
+    },
+  });
+}
+
 

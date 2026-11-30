@@ -28,7 +28,8 @@ export async function GET(request: Request) {
     );
   }
 
-  if (!isMercadoPagoOAuthAppReady()) {
+  const isReady = await isMercadoPagoOAuthAppReady();
+  if (!isReady) {
     return NextResponse.redirect(
       new URL(
         "/admin/configuracoes?error=" +
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
   }
 
   const state = signMercadoPagoOAuthState(user.id);
-  const redirectUrl = buildMercadoPagoAuthorizeUrl(state);
+  const redirectUrl = await buildMercadoPagoAuthorizeUrl(state);
 
   return NextResponse.redirect(redirectUrl);
 }
