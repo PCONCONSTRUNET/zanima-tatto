@@ -1,7 +1,5 @@
 import { prisma } from "@/lib/prisma";
 import { canAccessPersonalFinance, requireAdminPage } from "@/lib/security/rbac";
-import { isChannelConfiguredByEnv } from "@/lib/notifications";
-import { getMercadoPagoGatewayView } from "@/lib/mercadopago";
 import { SettingsClient } from "@/components/admin/settings-client";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +15,6 @@ export default async function AdminConfiguracoesPage() {
     auditLogs,
     clients,
     studioAccounts,
-    mercadoPagoGateway,
   ] = await Promise.all([
     prisma.studioSetting.findUnique({ where: { id: "studio-default" } }),
     isOwner
@@ -48,7 +45,6 @@ export default async function AdminConfiguracoesPage() {
       where: { context: "STUDIO", isActive: true },
       select: { id: true, name: true },
     }),
-    getMercadoPagoGatewayView().catch(() => null),
   ]);
 
   return (
@@ -72,18 +68,6 @@ export default async function AdminConfiguracoesPage() {
           "Estúdio especializado em Fine Line, Floral e Minimalista.",
         bioText: settings?.bioText || "",
       }}
-      gateways={[
-        {
-          name: "Mercado Pago",
-          configured: isChannelConfiguredByEnv("MERCADO_PAGO"),
-          webhookPath: "/api/payments/webhook/mercado-pago",
-        },
-        {
-          name: "Efí Bank (Gerencianet)",
-          configured: isChannelConfiguredByEnv("EFI_BANK"),
-          webhookPath: "/api/payments/webhook/efi-bank",
-        },
-      ]}
       staffUsers={staffUsers}
       lgpdRequests={lgpdRequests.map((r) => ({
         id: r.id,
@@ -102,7 +86,7 @@ export default async function AdminConfiguracoesPage() {
       }))}
       clients={clients}
       studioAccounts={studioAccounts.map((a) => ({ id: a.id, name: a.name }))}
-      mercadoPagoGateway={mercadoPagoGateway}
     />
   );
 }
+

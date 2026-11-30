@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { formatBRL, formatDateTimeBR } from "@/lib/format";
 import type { MercadoPagoGatewayView } from "@/lib/mercadopago";
+import { MercadoPagoIcon } from "@/components/ui/mercado-pago-icon";
 import {
   Button,
   ConfirmModal,
@@ -201,9 +202,7 @@ export function GatewayClient({
           <section className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-2xl p-6 space-y-6 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-[#009ee3]/15 text-[#009ee3] flex items-center justify-center font-bold text-lg">
-                  MP
-                </div>
+                <MercadoPagoIcon size={44} />
                 <div>
                   <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
                     Mercado Pago (Oficial)
@@ -402,9 +401,7 @@ export function GatewayClient({
               <div className="space-y-6">
                 <div className="p-5 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-4">
                   <div className="flex items-start gap-3">
-                    <div className="h-9 w-9 rounded-xl bg-[#009ee3]/15 text-[#009ee3] flex items-center justify-center shrink-0">
-                      <Zap className="h-5 w-5" />
-                    </div>
+                    <MercadoPagoIcon size={38} />
                     <div className="space-y-1">
                       <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                         Conexão Descomplicada em 1-Clique
@@ -420,7 +417,7 @@ export function GatewayClient({
                       href="/api/admin/integrations/mercadopago/connect"
                       className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl bg-[#009ee3] hover:bg-[#0089c7] text-white font-semibold text-sm shadow-md transition-all active:scale-[0.98]"
                     >
-                      <Zap className="h-4 w-4" />
+                      <MercadoPagoIcon size={22} className="shadow-none" />
                       Conectar com Mercado Pago
                       <ExternalLink className="h-4 w-4 ml-1" />
                     </a>
