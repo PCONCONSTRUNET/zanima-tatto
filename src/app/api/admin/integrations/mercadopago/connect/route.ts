@@ -14,14 +14,14 @@ export async function GET(request: Request) {
 
   if (!user || (user.role !== "OWNER" && user.role !== "STAFF")) {
     return NextResponse.redirect(
-      new URL("/login?redirect=/admin/configuracoes", url.origin)
+      new URL("/login?redirect=/admin/gateway", url.origin)
     );
   }
 
   if (user.role === "STAFF" && !user.permissions.settings) {
     return NextResponse.redirect(
       new URL(
-        "/admin/configuracoes?error=" +
+        "/admin/gateway?error=" +
           encodeURIComponent("Você não tem permissão para alterar integrações."),
         url.origin
       )
@@ -32,7 +32,7 @@ export async function GET(request: Request) {
   if (!isReady) {
     return NextResponse.redirect(
       new URL(
-        "/admin/configuracoes?error=" +
+        "/admin/gateway?error=" +
           encodeURIComponent(
             "Aplicação do Mercado Pago não configurada no servidor (MERCADOPAGO_CLIENT_ID e SECRET ausentes)."
           ),

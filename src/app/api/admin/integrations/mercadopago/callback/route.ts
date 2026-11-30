@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   if (error) {
     return NextResponse.redirect(
       new URL(
-        `/admin/configuracoes?error=${encodeURIComponent(errorDescription)}`,
+        `/admin/gateway?error=${encodeURIComponent(errorDescription)}`,
         url.origin
       )
     );
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   if (!code || !state) {
     return NextResponse.redirect(
       new URL(
-        `/admin/configuracoes?error=${encodeURIComponent(
+        `/admin/gateway?error=${encodeURIComponent(
           "Parâmetros de autenticação ausentes do Mercado Pago."
         )}`,
         url.origin
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   if (!verified) {
     return NextResponse.redirect(
       new URL(
-        `/admin/configuracoes?error=${encodeURIComponent(
+        `/admin/gateway?error=${encodeURIComponent(
           "Sessão de autorização expirou ou é inválida. Tente novamente."
         )}`,
         url.origin
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
 
     return NextResponse.redirect(
       new URL(
-        "/admin/configuracoes?mp=connected&account=" +
+        "/admin/gateway?mp=connected&account=" +
           encodeURIComponent(profile?.name || "Mercado Pago"),
         url.origin
       )
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
         ? err.message
         : "Erro inesperado ao conectar conta do Mercado Pago.";
     return NextResponse.redirect(
-      new URL(`/admin/configuracoes?error=${encodeURIComponent(msg)}`, url.origin)
+      new URL(`/admin/gateway?error=${encodeURIComponent(msg)}`, url.origin)
     );
   }
 }

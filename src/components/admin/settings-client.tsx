@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CreditCard,
@@ -443,6 +444,15 @@ export function SettingsClient({
                 <p className="text-[11px] text-[var(--text-secondary)]">
                   Recebimento automático com baixa instantânea via Pix e Cartão de Crédito. Sem digitação manual de credenciais!
                 </p>
+                <div className="pt-1">
+                  <Link
+                    href="/admin/gateway"
+                    className="inline-flex items-center gap-1.5 text-xs text-[#009ee3] hover:underline font-semibold"
+                  >
+                    <span>Abrir Aba Exclusiva do Gateway</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </Link>
+                </div>
               </div>
             </div>
 

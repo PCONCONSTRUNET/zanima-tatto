@@ -28,6 +28,7 @@ import {
   Users,
   Wallet,
   X,
+  Zap,
 } from "lucide-react";
 import {
   BrandLogo,
@@ -105,6 +106,12 @@ const SIDEBAR_GROUPS = [
   {
     title: "Sistema",
     items: [
+      {
+        href: "/admin/gateway",
+        label: "Gateway de Pagamento",
+        icon: Zap,
+        exact: false,
+      },
       {
         href: "/admin/push",
         label: "Notificações Push",

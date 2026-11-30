@@ -11,6 +11,7 @@ import {
   Sparkles,
   StickyNote,
   UserCheck,
+  Zap,
 } from "lucide-react";
 
 const CATEGORIES = [
@@ -80,6 +81,12 @@ const CATEGORIES = [
   {
     title: "Portal e Administração",
     items: [
+      {
+        href: "/admin/gateway",
+        label: "Gateway de Pagamento (Mercado Pago)",
+        description: "Conexão 1-clique com Mercado Pago, baixa instantânea de Pix e Cartão",
+        icon: Zap,
+      },
       {
         href: "/admin/configuracoes",
         label: "Configurações do Estúdio",

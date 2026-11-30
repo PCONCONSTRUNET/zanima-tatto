@@ -667,6 +667,9 @@ export async function disconnectMercadoPago() {
 
   const existingSummary = readSummary(existing.configSummaryJson);
   const cleanedSummary: StoredMercadoPagoSummary = {
+    appClientId: existingSummary.appClientId,
+    appClientSecretEnc: existingSummary.appClientSecretEnc,
+    appWebhookSecretEnc: existingSummary.appWebhookSecretEnc,
     defaultAccountId: existingSummary.defaultAccountId,
     acceptPix: existingSummary.acceptPix,
     acceptCard: existingSummary.acceptCard,
