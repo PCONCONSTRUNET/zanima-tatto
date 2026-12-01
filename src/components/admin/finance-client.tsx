@@ -18,6 +18,7 @@ import {
   CreditCard as CardIcon,
   Download,
   FileSpreadsheet,
+  Link2,
   Lock,
   Paperclip,
   Percent,
@@ -53,6 +54,13 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 import { IosDatePicker } from "@/components/ui/ios-date-picker";
+import {
+  CreatePaymentLinkModal,
+  PaymentLinksTab,
+  type PaymentLinkItem,
+  type StudioClientOption,
+  type StudioServiceOption,
+} from "@/components/admin/payment-links-panel";
 
 type AccountItem = {
   id: string;
@@ -233,6 +241,9 @@ function FinanceInner({
   initialClosings = [],
   prevMonthsStudioGross = 0,
   allStudioToPersonalTransferred = 0,
+  initialPaymentLinks = [],
+  studioServices = [],
+  studioClients = [],
 }: {
   fixedContext: "STUDIO" | "PERSONAL";
   isOwner: boolean;
@@ -252,6 +263,10 @@ function FinanceInner({
   initialClosings?: CashClosingItem[];
   prevMonthsStudioGross?: number;
   allStudioToPersonalTransferred?: number;
+  appBaseUrl?: string;
+  initialPaymentLinks?: PaymentLinkItem[];
+  studioServices?: StudioServiceOption[];
+  studioClients?: StudioClientOption[];
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -269,8 +284,12 @@ function FinanceInner({
   const [showCharts, setShowCharts] = useState(true);
 
   const [mainView, setMainView] = useState<
-    "extrato" | "agendamentos" | "gerenciar"
+    "extrato" | "links" | "agendamentos" | "gerenciar"
   >("extrato");
+  const [paymentLinks, setPaymentLinks] = useState<PaymentLinkItem[]>(
+    initialPaymentLinks
+  );
+  const [paymentLinkModalOpen, setPaymentLinkModalOpen] = useState(false);
   const [txTypeFilter, setTxTypeFilter] = useState<
     "ALL" | "INCOME" | "EXPENSE" | "PENDING"
   >("ALL");
@@ -1368,6 +1387,17 @@ function FinanceInner({
             <span>{isStudio ? "Nova saída" : "Novo gasto"}</span>
           </button>
         </div>
+
+        {isStudio ? (
+          <button
+            type="button"
+            onClick={() => setPaymentLinkModalOpen(true)}
+            className="w-full h-11 rounded-2xl bg-[var(--brand-champagne-subtle)] border border-[var(--brand-champagne)]/45 text-xs font-semibold text-[var(--brand-champagne)] inline-flex items-center justify-center gap-2 hover:opacity-90 transition-all active:scale-[0.98] cursor-pointer"
+          >
+            <Link2 className="h-4 w-4" strokeWidth={2} />
+            <span>Gerar link de pagamento (Pix / Cartão)</span>
+          </button>
+        ) : null}
       </section>
 
       {/* Meios de Recebimento (Pix / Cartão / Dinheiro) no Estúdio */}
@@ -1613,7 +1643,7 @@ function FinanceInner({
       {/* Controle Segmentado Limpo iOS */}
       <div
         className={`rounded-full bg-[var(--bg-subtle)] border border-[var(--border-default)] p-1 grid gap-1 ${
-          isStudio ? "grid-cols-3" : "grid-cols-2"
+          isStudio ? "grid-cols-4" : "grid-cols-2"
         }`}
       >
         <button
@@ -1627,6 +1657,20 @@ function FinanceInner({
         >
           Extrato
         </button>
+
+        {isStudio ? (
+          <button
+            type="button"
+            onClick={() => setMainView("links")}
+            className={`h-8 rounded-full text-xs font-medium cursor-pointer transition-all ${
+              mainView === "links"
+                ? "bg-[var(--action-primary)] text-[var(--action-primary-fg)] font-semibold shadow-sm"
+                : "text-[var(--text-secondary)]"
+            }`}
+          >
+            Links ({paymentLinks.filter((l) => l.status === "ACTIVE").length})
+          </button>
+        ) : null}
 
         {isStudio ? (
           <button
@@ -2083,6 +2127,23 @@ function FinanceInner({
             </div>
           )}
         </div>
+      ) : null}
+
+      {/* VISÃO LINKS DE PAGAMENTO (Estúdio) */}
+      {isStudio && mainView === "links" ? (
+        <PaymentLinksTab
+          links={paymentLinks}
+          hideValues={hideValues}
+          onOpenCreate={() => setPaymentLinkModalOpen(true)}
+          onStatusChanged={(id, status) =>
+            setPaymentLinks((prev) =>
+              prev.map((l) => (l.id === id ? { ...l, status } : l))
+            )
+          }
+          onDeleted={(id) =>
+            setPaymentLinks((prev) => prev.filter((l) => l.id !== id))
+          }
+        />
       ) : null}
 
       {/* VISÃO 2: GRANA DOS AGENDAMENTOS (Estúdio) */}
@@ -4062,6 +4123,19 @@ function FinanceInner({
           </form>
         </div>
       ) : null}
+
+      {isStudio ? (
+        <CreatePaymentLinkModal
+          open={paymentLinkModalOpen}
+          onClose={() => setPaymentLinkModalOpen(false)}
+          onCreated={(created) => {
+            setPaymentLinks((prev) => [created, ...prev]);
+          }}
+          services={studioServices}
+          clients={studioClients}
+          accounts={initialAccounts.map((a) => ({ id: a.id, name: a.name }))}
+        />
+      ) : null}
     </div>
   );
 }
@@ -4085,6 +4159,10 @@ export function FinanceClient(props: {
   initialClosings?: CashClosingItem[];
   prevMonthsStudioGross?: number;
   allStudioToPersonalTransferred?: number;
+  appBaseUrl?: string;
+  initialPaymentLinks?: PaymentLinkItem[];
+  studioServices?: StudioServiceOption[];
+  studioClients?: StudioClientOption[];
 }) {
   return (
     <Suspense

@@ -53,7 +53,7 @@ export async function GET(
         pay.project?.name ||
         pay.appointment?.title ||
         "Pagamento ao estúdio ZANIMA TATTOO",
-      payerName: pay.client.fullName,
+      payerName: pay.client?.fullName || "Cliente",
       amount: toNumber(pay.amount),
       paymentMethodLabel: PAYMENT_METHOD_LABELS[pay.method] || pay.method,
       statusLabel: PAYMENT_STATUS_LABELS[pay.status] || pay.status,

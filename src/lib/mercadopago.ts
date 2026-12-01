@@ -381,12 +381,14 @@ export async function createMercadoPagoPixPayment(params: {
   externalReference: string;
   payerEmail: string;
   payerName: string;
+  payerCpf?: string;
   idempotencyKey: string;
 }) {
   const { webhookUrl } = getMercadoPagoUrls();
   const nameParts = params.payerName.trim().split(/\s+/);
   const firstName = nameParts[0] || "Cliente";
   const lastName = nameParts.slice(1).join(" ") || "Zanima";
+  const cleanCpf = params.payerCpf ? params.payerCpf.replace(/\D/g, "") : "";
 
   const res = await fetch(`${MP_API_BASE}/v1/payments`, {
     method: "POST",
@@ -405,6 +407,9 @@ export async function createMercadoPagoPixPayment(params: {
         email: params.payerEmail || "cliente@zanimatattoo.com.br",
         first_name: firstName,
         last_name: lastName,
+        ...(cleanCpf.length === 11
+          ? { identification: { type: "CPF", number: cleanCpf } }
+          : {}),
       },
     }),
   });
@@ -434,9 +439,21 @@ export async function createMercadoPagoCheckoutPreference(params: {
   externalReference: string;
   payerEmail: string;
   payerName: string;
+  payerCpf?: string;
+  backUrls?: {
+    success: string;
+    pending: string;
+    failure: string;
+  };
+  excludePix?: boolean;
 }) {
   const baseUrl = resolveAppBaseUrl();
   const { webhookUrl } = getMercadoPagoUrls();
+  const cleanCpf = params.payerCpf ? params.payerCpf.replace(/\D/g, "") : "";
+  const excludedTypes: Array<{ id: string }> = [{ id: "ticket" }];
+  if (params.excludePix) {
+    excludedTypes.push({ id: "bank_transfer" });
+  }
 
   const res = await fetch(`${MP_API_BASE}/checkout/preferences`, {
     method: "POST",
@@ -456,17 +473,20 @@ export async function createMercadoPagoCheckoutPreference(params: {
       payer: {
         email: params.payerEmail || "cliente@zanimatattoo.com.br",
         name: params.payerName,
+        ...(cleanCpf.length === 11
+          ? { identification: { type: "CPF", number: cleanCpf } }
+          : {}),
       },
       external_reference: params.externalReference,
       notification_url: webhookUrl,
-      back_urls: {
+      back_urls: params.backUrls || {
         success: `${baseUrl}/minha-conta/financeiro?mp=approved`,
         pending: `${baseUrl}/minha-conta/financeiro?mp=pending`,
         failure: `${baseUrl}/minha-conta/financeiro?mp=failure`,
       },
       auto_return: "approved",
       payment_methods: {
-        excluded_payment_types: [{ id: "ticket" }],
+        excluded_payment_types: excludedTypes,
       },
     }),
   });
@@ -511,6 +531,11 @@ export async function fetchMercadoPagoPayment(
 }
 
 export async function confirmMercadoPagoLocalPayment(externalReference: string) {
+  const mpConfigRow = await prisma.notificationChannelConfig
+    .findUnique({ where: { provider: "MERCADO_PAGO" } })
+    .catch(() => null);
+  const mpSummary = readSummary(mpConfigRow?.configSummaryJson);
+
   const confirmed = await prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findFirst({
       where: {
@@ -522,6 +547,12 @@ export async function confirmMercadoPagoLocalPayment(externalReference: string) 
       },
       include: {
         client: { select: { id: true, fullName: true, userId: true } },
+        appointment: { select: { title: true } },
+        paymentLink: {
+          include: {
+            service: { select: { name: true } },
+          },
+        },
         financialTransaction: true,
       },
     });
@@ -536,6 +567,22 @@ export async function confirmMercadoPagoLocalPayment(externalReference: string) 
       },
     });
 
+    const payerLabel =
+      payment.paymentLink?.payerName ||
+      payment.client?.fullName ||
+      "Cliente";
+
+    if (payment.paymentLink) {
+      await tx.paymentLink.update({
+        where: { id: payment.paymentLink.id },
+        data: {
+          status: "PAID",
+          paidAt: new Date(),
+          chosenMethod: payment.method,
+        },
+      });
+    }
+
     if (payment.financialTransaction) {
       await tx.financialTransaction.update({
         where: { id: payment.financialTransaction.id },
@@ -549,6 +596,89 @@ export async function confirmMercadoPagoLocalPayment(externalReference: string) 
           },
         });
       }
+    } else {
+      const ownerUser = await tx.user.findFirst({
+        where: { role: "OWNER", active: true },
+        select: { id: true },
+      });
+      const fallbackUser =
+        ownerUser ||
+        (await tx.user.findFirst({
+          where: { role: { in: ["OWNER", "STAFF"] }, active: true },
+          select: { id: true },
+        }));
+
+      if (fallbackUser) {
+        const category = await tx.financialCategory.findFirst({
+          where: {
+            ownerUserId: fallbackUser.id,
+            context: "STUDIO",
+            kind: "INCOME",
+          },
+        });
+
+        const preferredAccountId =
+          payment.paymentLink?.accountId || mpSummary.defaultAccountId || null;
+
+        const targetAccount = preferredAccountId
+          ? await tx.financialAccount.findFirst({
+              where: { id: preferredAccountId, context: "STUDIO", isActive: true },
+              select: { id: true },
+            })
+          : await tx.financialAccount.findFirst({
+              where: { context: "STUDIO", isActive: true },
+              orderBy: { createdAt: "asc" },
+              select: { id: true },
+            });
+
+        if (category) {
+          const description = payment.paymentLink
+            ? `${payment.paymentLink.title} — ${payerLabel}`
+            : payment.appointment
+              ? `${payment.appointment.title} — ${payerLabel}`
+              : `Recebimento Mercado Pago — ${payerLabel}`;
+
+          const noteParts: string[] = [];
+          if (payment.paymentLink?.service?.name) {
+            noteParts.push(`Serviço: ${payment.paymentLink.service.name}`);
+          }
+          if (payment.paymentLink?.payerCpf) {
+            noteParts.push(`CPF: ${payment.paymentLink.payerCpf}`);
+          }
+          if (payment.paymentLink) {
+            noteParts.push("Recebido via Link de Pagamento (Mercado Pago)");
+          }
+
+          await tx.financialTransaction.create({
+            data: {
+              ownerUserId: fallbackUser.id,
+              context: "STUDIO",
+              type: "INCOME",
+              description,
+              amount: payment.amount,
+              competenceDate: new Date(),
+              paidAt: new Date(),
+              status: "RECEIVED",
+              categoryId: category.id,
+              accountId: targetAccount?.id || null,
+              paymentMethod: payment.method,
+              appointmentId: payment.appointmentId,
+              projectId: payment.projectId,
+              paymentId: payment.id,
+              notes: noteParts.length > 0 ? noteParts.join(" • ") : payment.notes,
+            },
+          });
+
+          if (targetAccount?.id) {
+            await tx.financialAccount.update({
+              where: { id: targetAccount.id },
+              data: {
+                currentBalance: { increment: toNumber(payment.amount) },
+              },
+            });
+          }
+        }
+      }
     }
 
     if (payment.appointmentId && payment.kind === "DEPOSIT") {
@@ -558,13 +688,13 @@ export async function confirmMercadoPagoLocalPayment(externalReference: string) 
       });
     }
 
-    return { payment: updatedPayment, client: payment.client };
+    return { payment: updatedPayment, client: payment.client, payerLabel };
   });
 
   if (!confirmed) return false;
 
   const amountBR = toNumber(confirmed.payment.amount).toFixed(2).replace(".", ",");
-  if (confirmed.client.userId) {
+  if (confirmed.client?.userId) {
     await dispatchNotification({
       recipientUserId: confirmed.client.userId,
       eventType: "PAYMENT_CONFIRMED",
@@ -596,7 +726,7 @@ export async function confirmMercadoPagoLocalPayment(externalReference: string) 
       target: "ADMIN",
       userIds: adminIds,
       title: "Pagamento recebido (Mercado Pago)",
-      body: `${confirmed.client.fullName} — R$ ${amountBR} confirmado automaticamente.`,
+      body: `${confirmed.payerLabel} — R$ ${amountBR} confirmado automaticamente.`,
       linkUrl: "/admin/financeiro",
     });
   }

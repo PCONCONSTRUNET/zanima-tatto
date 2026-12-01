@@ -6,6 +6,7 @@ import {
   toNumber,
 } from "@/lib/format";
 import { autoCompleteElapsedAppointments } from "@/lib/agenda/scheduling";
+import { resolveAppBaseUrl } from "@/lib/mercadopago";
 import { FinanceClient } from "@/components/admin/finance-client";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,9 @@ export default async function AdminFinanceiroPage() {
     cashClosings,
     prevStudioGrossAgg,
     studioToPersonalAgg,
+    paymentLinks,
+    studioServices,
+    studioClients,
   ] = await Promise.all([
     prisma.financialAccount.findMany({
       where: { context: "STUDIO", isActive: true },
@@ -121,9 +125,29 @@ export default async function AdminFinanceiroPage() {
       },
       _sum: { amount: true },
     }),
+    prisma.paymentLink.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      include: {
+        service: { select: { id: true, name: true } },
+        client: { select: { id: true, fullName: true, whatsapp: true } },
+        account: { select: { id: true, name: true } },
+      },
+    }),
+    prisma.studioService.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, price: true, depositAmount: true },
+    }),
+    prisma.client.findMany({
+      where: { isAnonymized: false },
+      orderBy: { fullName: "asc" },
+      select: { id: true, fullName: true, whatsapp: true },
+    }),
   ]);
 
   const transferAccountsSource = isOwner ? allUserAccounts : studioAccounts;
+  const appBaseUrl = resolveAppBaseUrl();
 
   return (
     <FinanceClient
@@ -257,6 +281,37 @@ export default async function AdminFinanceiroPage() {
           receivedAmount,
         };
       })}
+      appBaseUrl={appBaseUrl}
+      initialPaymentLinks={paymentLinks.map((l) => ({
+        id: l.id,
+        slug: l.slug,
+        url: `${appBaseUrl}/pagar/${l.slug}`,
+        title: l.title,
+        description: l.description,
+        amount: toNumber(l.amount),
+        allowPix: l.allowPix,
+        allowCard: l.allowCard,
+        serviceId: l.serviceId,
+        serviceName: l.service?.name || null,
+        clientId: l.clientId,
+        clientName: l.client?.fullName || null,
+        clientWhatsapp: l.client?.whatsapp || null,
+        accountId: l.accountId,
+        accountName: l.account?.name || null,
+        status: l.status,
+        payerName: l.payerName,
+        payerCpf: l.payerCpf,
+        chosenMethod: l.chosenMethod,
+        paidAt: l.paidAt ? l.paidAt.toISOString() : null,
+        createdAt: l.createdAt.toISOString(),
+      }))}
+      studioServices={studioServices.map((s) => ({
+        id: s.id,
+        name: s.name,
+        price: toNumber(s.price),
+        depositAmount: toNumber(s.depositAmount),
+      }))}
+      studioClients={studioClients}
     />
   );
 }

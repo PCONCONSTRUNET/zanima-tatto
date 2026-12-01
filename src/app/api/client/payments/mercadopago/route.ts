@@ -67,7 +67,7 @@ export async function POST(request: Request) {
         id: p.id,
         amount: toNumber(p.amount),
         kind: p.kind,
-        client: p.client,
+        client: p.client || { id: "", fullName: user.name, email: user.email },
         appointmentId: p.appointmentId,
         title:
           p.project?.name ||

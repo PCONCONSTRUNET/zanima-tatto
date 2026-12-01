@@ -49,7 +49,7 @@ export async function GET(
     const payerName =
       tx.appointment?.client.fullName ||
       tx.project?.client.fullName ||
-      tx.payment?.client.fullName ||
+      tx.payment?.client?.fullName ||
       (tx.context === "PERSONAL" ? "Pessoal" : "Estúdio ZANIMA TATTOO");
 
     const pdf = await generatePaymentReceiptPdf({

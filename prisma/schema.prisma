@@ -265,6 +265,7 @@ model User {
   auditLogs             AuditLog[]
   lgpdRequests          LgpdRequest[]
   cashClosings          CashClosing[]
+  createdPaymentLinks   PaymentLink[]          @relation("CreatedPaymentLinks")
 }
 
 model AuthSession {
@@ -365,6 +366,7 @@ model Client {
   reservedFlashes      ExclusiveFlashDesign[]
   waitlistEntries      WaitlistEntry[]
   lgpdRequests         LgpdRequest[]
+  paymentLinks         PaymentLink[]
 
   @@index([fullName])
   @@index([email])
@@ -454,6 +456,7 @@ model StudioService {
   updatedAt       DateTime      @updatedAt
 
   appointments    Appointment[]
+  paymentLinks    PaymentLink[]
 
   @@index([isActive, category])
 }
@@ -730,6 +733,7 @@ model FinancialAccount {
   transfersOut      InternalTransfer[]     @relation("TransferFromAccount")
   transfersIn       InternalTransfer[]     @relation("TransferToAccount")
   goals             FinancialGoal[]
+  paymentLinks      PaymentLink[]
 
   @@index([ownerUserId, context])
 }
@@ -855,7 +859,7 @@ model FinancialGoal {
 model Payment {
   id                String          @id @default(cuid())
   codeNumber        Int             @unique @default(autoincrement())
-  clientId          String
+  clientId          String?
   appointmentId     String?
   projectId         String?
   kind              PaymentKind
@@ -872,15 +876,55 @@ model Payment {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
-  client               Client                @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  client               Client?               @relation(fields: [clientId], references: [id], onDelete: Restrict)
   appointment          Appointment?          @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
   project              TattooProject?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
   confirmedBy          User?                 @relation("ConfirmedPayments", fields: [confirmedByUserId], references: [id], onDelete: SetNull)
   financialTransaction FinancialTransaction?
+  paymentLink          PaymentLink?
 
   @@index([clientId])
   @@index([status])
   @@index([externalReference])
+}
+
+enum PaymentLinkStatus {
+  ACTIVE
+  PAID
+  CANCELLED
+}
+
+model PaymentLink {
+  id              String            @id @default(cuid())
+  slug            String            @unique
+  title           String
+  description     String?
+  amount          Decimal           @db.Decimal(12, 2)
+  allowPix        Boolean           @default(true)
+  allowCard       Boolean           @default(true)
+  serviceId       String?
+  clientId        String?
+  accountId       String?
+  createdByUserId String
+  status          PaymentLinkStatus @default(ACTIVE)
+  payerName       String?
+  payerCpf        String?
+  chosenMethod    PaymentMethod?
+  paymentId       String?           @unique
+  paidAt          DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  service   StudioService?    @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  client    Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  account   FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  createdBy User              @relation("CreatedPaymentLinks", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  payment   Payment?          @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([clientId])
+  @@index([serviceId])
+  @@index([createdAt])
 }
 
 model PaymentWebhookEvent {
