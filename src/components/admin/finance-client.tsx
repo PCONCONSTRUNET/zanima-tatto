@@ -18,6 +18,7 @@ import {
   CreditCard as CardIcon,
   Download,
   FileSpreadsheet,
+  HelpCircle,
   Link2,
   Lock,
   Paperclip,
@@ -282,6 +283,7 @@ function FinanceInner({
   const [customTo, setCustomTo] = useState<string>(todayStr);
   const [periodModalOpen, setPeriodModalOpen] = useState(false);
   const [showCharts, setShowCharts] = useState(true);
+  const [showHelpGuide, setShowHelpGuide] = useState(false);
 
   const [mainView, setMainView] = useState<
     "extrato" | "links" | "agendamentos" | "gerenciar"
@@ -1281,34 +1283,59 @@ function FinanceInner({
       </div>
 
       {/* HERO CARD ESTILO APPLE WALLET */}
-      <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[var(--bg-surface)] via-[var(--bg-surface)] to-[var(--brand-champagne-subtle)] border border-[var(--border-strong)]/80 p-5 space-y-4 shadow-[0_14px_40px_rgba(0,0,0,0.22)]">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {isStudio ? "Em caixa agora (contas do estúdio)" : "Em contas agora (Pessoal)"}
-            </p>
+      <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[var(--bg-surface)] via-[var(--bg-surface)] to-[var(--brand-champagne-subtle)] border border-[var(--border-strong)]/80 p-4 sm:p-5 space-y-4 shadow-[0_14px_40px_rgba(0,0,0,0.22)]">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-xs font-medium text-[var(--text-secondary)]">
+                {isStudio ? "Saldo registrado no estúdio" : "Saldo registrado (Pessoal)"}
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowHelpGuide((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-canvas)]/80 border border-[var(--border-default)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <HelpCircle className="h-3 w-3 text-[var(--brand-champagne)]" />
+                <span>{showHelpGuide ? "Fechar ajuda" : "Como funciona?"}</span>
+              </button>
+            </div>
             <p className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums mt-1">
               {formatBRL(metrics.accountsBalance, hideValues)}
             </p>
-            <p className="text-[11px] text-[var(--text-secondary)] tabular-nums mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>
-                {isStudio ? "Resultado do período:" : "Saldo do período:"}{" "}
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {formatBRL(metrics.displayNet, hideValues)}
-                </span>
+            <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+              Controle interno dos lançamentos feitos aqui (não lê o saldo do banco/Mercado Pago).
+            </p>
+
+            {/* Fórmula clara do período */}
+            <div className="mt-2 rounded-xl bg-[var(--bg-canvas)]/65 border border-[var(--border-default)]/80 px-3 py-2 text-[11px] text-[var(--text-secondary)] tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span>No período:</span>
+              <span className="text-[var(--status-success)] font-medium">
+                +{formatBRL(metrics.displayIn, hideValues)} entrou
               </span>
-              {isStudio && metrics.transfersOut > 0 ? (
+              {metrics.settledOut > 0 ? (
                 <span>
-                  • Retiradas/Comissões:{" "}
-                  <span className="font-semibold text-[var(--brand-champagne)]">
-                    − {formatBRL(metrics.transfersOut, hideValues)}
+                  −{" "}
+                  <span className="text-[var(--status-danger)] font-medium">
+                    {formatBRL(metrics.settledOut, hideValues)} saiu
                   </span>
                 </span>
               ) : null}
-            </p>
+              {isStudio && metrics.transfersOut > 0 ? (
+                <span>
+                  −{" "}
+                  <span className="text-[var(--brand-champagne)] font-medium">
+                    {formatBRL(metrics.transfersOut, hideValues)} retiradas
+                  </span>
+                </span>
+              ) : null}
+              <span>=</span>
+              <span className="font-semibold text-[var(--text-primary)]">
+                {formatBRL(metrics.displayNet, hideValues)} sobrou
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {isStudio ? (
               <button
                 type="button"
@@ -1330,11 +1357,51 @@ function FinanceInner({
                   className="h-3.5 w-3.5 text-[var(--brand-champagne)]"
                   strokeWidth={1.8}
                 />
-                <span>{isStudio ? "Retirada" : "Transferir"}</span>
+                <span>{isStudio ? "Fazer retirada" : "Transferir"}</span>
               </button>
             ) : null}
           </div>
         </div>
+
+        {/* Guia rápido "Como funciona?" */}
+        {showHelpGuide ? (
+          <div className="rounded-2xl bg-[var(--bg-canvas)]/90 border border-[var(--brand-champagne)]/40 p-3.5 space-y-2 text-xs text-[var(--text-secondary)] leading-relaxed">
+            <p className="font-semibold text-[var(--text-primary)]">
+              Entenda seu Financeiro em 3 pontos:
+            </p>
+            <ul className="space-y-1.5 list-disc pl-4 text-[11px]">
+              <li>
+                <strong className="text-[var(--text-primary)]">Saldo registrado ≠ Saldo do Mercado Pago:</strong>{" "}
+                o número grande soma tudo que você lançou aqui (Pix, Dinheiro, Links pagos, Cartão) menos gastos e retiradas. Ele não puxa automaticamente o que já estava ou foi sacado direto no banco.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Comissão e Retiradas:</strong>{" "}
+                sua % de comissão é calculada sobre o que entrou. Quando você clica em <em>Fazer retirada</em>, o dinheiro sai do saldo do estúdio e vai para sua conta pessoal.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Links de Pagamento:</strong>{" "}
+                quando a cliente paga um link do Mercado Pago, o valor entra automaticamente no extrato.
+              </li>
+            </ul>
+          </div>
+        ) : null}
+
+        {/* Contas que formam o saldo */}
+        {initialAccounts.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {initialAccounts.map((acc) => (
+              <span
+                key={acc.id}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-canvas)]/70 border border-[var(--border-default)] px-2.5 py-1 text-[11px] tabular-nums"
+              >
+                <span className="text-[var(--text-secondary)]">{acc.name}:</span>
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {formatBRL(acc.currentBalance, hideValues)}
+                </span>
+              </span>
+            ))}
+          </div>
+        ) : null}
 
         {/* Entrou vs Saiu limpos */}
         <div className="grid grid-cols-2 gap-2.5">
@@ -1491,53 +1558,86 @@ function FinanceInner({
               Math.round(metrics.settledIn * parsedCommissionPct) / 100;
             const studioKeepValue =
               Math.round((metrics.settledIn - commissionValue) * 100) / 100;
+            const commissionRemaining = Math.max(
+              0,
+              Math.round((commissionValue - metrics.transfersOut) * 100) / 100
+            );
+            const commissionExtra = Math.max(
+              0,
+              Math.round((metrics.transfersOut - commissionValue) * 100) / 100
+            );
+
             return (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div className="rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-default)] px-3.5 py-2.5">
-                  <p className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
-                    Faturamento
-                  </p>
-                  <p className="text-sm font-semibold tabular-nums text-[var(--text-primary)] mt-0.5">
-                    {formatBRL(metrics.settledIn, hideValues)}
-                  </p>
-                </div>
-
-                <div className="rounded-2xl bg-[var(--brand-champagne-subtle)]/40 border border-[var(--brand-champagne)]/35 px-3.5 py-2.5">
-                  <p className="text-[10px] uppercase tracking-wider text-[var(--brand-champagne)] font-medium">
-                    Comissão ({parsedCommissionPct}%)
-                  </p>
-                  <p className="text-sm font-semibold tabular-nums text-[var(--text-primary)] mt-0.5">
-                    {formatBRL(commissionValue, hideValues)}
-                  </p>
-                </div>
-
-                <div className="rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-default)] px-3.5 py-2.5 flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
-                      Parte do estúdio
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="rounded-2xl bg-[var(--brand-champagne-subtle)]/40 border border-[var(--brand-champagne)]/35 px-3.5 py-2.5">
+                    <p className="text-[10px] uppercase tracking-wider text-[var(--brand-champagne)] font-medium">
+                      Sua comissão ({parsedCommissionPct}%)
                     </p>
                     <p className="text-sm font-semibold tabular-nums text-[var(--text-primary)] mt-0.5">
-                      {formatBRL(studioKeepValue, hideValues)}
+                      {formatBRL(commissionValue, hideValues)}
+                    </p>
+                    <p className="text-[10px] text-[var(--text-secondary)] tabular-nums mt-0.5">
+                      Sobre {formatBRL(metrics.settledIn, hideValues)} que entrou
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={openClosingModal}
-                    className="h-8 px-3 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-default)] text-[11px] font-semibold text-[var(--text-primary)] hover:border-[var(--brand-champagne)] cursor-pointer shrink-0"
-                  >
-                    Fechar caixa
-                  </button>
+
+                  <div className="rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-default)] px-3.5 py-2.5">
+                    <p className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+                      Já retirado no período
+                    </p>
+                    <p className="text-sm font-semibold tabular-nums text-[var(--text-primary)] mt-0.5">
+                      {formatBRL(metrics.transfersOut, hideValues)}
+                    </p>
+                    <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">
+                      {commissionExtra > 0.01
+                        ? `+${formatBRL(commissionExtra, hideValues)} além dos ${parsedCommissionPct}%`
+                        : "Transferido para sua conta"}
+                    </p>
+                  </div>
+
+                  {commissionRemaining > 0.01 ? (
+                    <div className="rounded-2xl bg-[var(--bg-canvas)] border border-[var(--brand-champagne)]/45 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-[var(--brand-champagne)] font-medium">
+                          Falta retirar
+                        </p>
+                        <p className="text-sm font-semibold tabular-nums text-[var(--text-primary)] mt-0.5">
+                          {formatBRL(commissionRemaining, hideValues)}
+                        </p>
+                      </div>
+                      {isOwner && transferAccounts.length >= 2 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTrAmount(commissionRemaining.toFixed(2));
+                            setTransferModalOpen(true);
+                          }}
+                          className="h-8 px-3 rounded-full bg-[var(--action-primary)] text-[var(--action-primary-fg)] text-[11px] font-semibold cursor-pointer shrink-0"
+                        >
+                          Retirar
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-default)] px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+                          Parte do estúdio
+                        </p>
+                        <p className="text-sm font-semibold tabular-nums text-[var(--text-primary)] mt-0.5">
+                          {formatBRL(studioKeepValue, hideValues)}
+                        </p>
+                      </div>
+                      <span className="text-[10px] font-semibold text-[var(--status-success)] bg-[var(--status-success-bg)] px-2 py-1 rounded-full shrink-0">
+                        {metrics.settledIn > 0 ? "Comissão retirada ✓" : "Sem entradas"}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             );
           })()}
-
-          {metrics.transfersOut > 0 ? (
-            <p className="text-[11px] text-[var(--brand-champagne)] font-medium tabular-nums">
-              Comissões / retiradas já transferidas neste período: −{" "}
-              {formatBRL(metrics.transfersOut, hideValues)}
-            </p>
-          ) : null}
         </section>
       ) : null}
 
